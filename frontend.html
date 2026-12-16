@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Automated API Testing Framework</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:640px;margin:auto;padding:20px;background:#f3f6f8;color:#14242e}
+h1{font-size:1.5rem}h2{font-size:1.1rem}
+input,select,button{font:inherit;padding:9px;border:1px solid #9ab;border-radius:6px;margin:3px 0}
+#body{width:100%;box-sizing:border-box;font-family:monospace}
+button{background:#0b6e75;color:#fff;cursor:pointer}
+li{background:#fff;margin:6px 0;padding:8px 10px;border-left:5px solid #9ab;list-style:none}
+li.pass{border-color:#18864b}li.fail{border-color:#c0392b}
+ul{padding:0}
+</style>
+</head>
+<body>
+<h1>Automated API Testing Framework</h1>
+<form id="form">
+  <input id="name" placeholder="Test name" required>
+  <select id="expected" aria-label="Expected status"><option value="201">Expect 201</option><option value="400">Expect 400</option></select>
+  <input id="body" value='{"name": "Sita", "age": 30}' aria-label="Request body">
+  <button>Add test</button>
+  <button type="button" id="run">Run all tests</button>
+</form>
+<h2 id="summary">Loading tests...</h2>
+<ul id="list"></ul>
+<script>
+const $ = id => document.getElementById(id);
+let tests = [];
+
+function show(items, ran) {
+  $("list").replaceChildren(...items.map(t => {
+    const li = document.createElement("li");
+    li.textContent = ran
+      ? `${t.passed ? "PASS" : "FAIL"}: ${t.name} (expected ${t.expected}, got ${t.actual}) ${JSON.stringify(t.response)}`
+      : `${t.name}: expects ${t.expected} for ${JSON.stringify(t.body)}`;
+    if (ran) li.className = t.passed ? "pass" : "fail";
+    return li;
+  }));
+}
+
+// Connector: all frontend to backend calls go through here
+async function api(path, options) {
+  const r = await fetch(path, options);
+  if (!r.ok) throw new Error("Status " + r.status);
+  return r.json();
+}
+const offline = () => $("summary").textContent = "Cannot reach the backend. Run python backend.py, then reload.";
+
+api("/api/tests").then(data => {
+  tests = data;
+  show(tests);
+  $("summary").textContent = `${tests.length} tests ready`;
+}).catch(offline);
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  let body;
+  try { body = JSON.parse($("body").value); }
+  catch { $("summary").textContent = "Request body is not valid JSON. Fix it and add again."; return; }
+  tests.push({ name: $("name").value, body, expected: Number($("expected").value) });
+  show(tests);
+  $("summary").textContent = `${tests.length} tests ready`;
+  $("name").value = "";
+};
+
+$("run").onclick = () => api("/api/run", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(tests)
+}).then(results => {
+  show(results, true);
+  const passed = results.filter(r => r.passed).length;
+  $("summary").textContent = `${passed} passed, ${results.length - passed} failed`;
+}).catch(offline);
+</script>
+</body>
+</html>
